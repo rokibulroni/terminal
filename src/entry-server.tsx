@@ -5,7 +5,9 @@
 import { renderToString } from 'react-dom/server';
 import { StaticRouter } from 'react-router-dom/server';
 import { dehydrate } from '@tanstack/react-query';
-import { AppProviders, AppRoutes } from './App';
+import { AppProviders, AppRoutes, preloadAllRoutes } from './App';
+
+export { preloadAllRoutes };
 import { createQueryClient } from '@/lib/query-client';
 import { HeadCollector, HeadContext } from '@/lib/head';
 import { renderHeadTags } from '@/lib/head-tags';

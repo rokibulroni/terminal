@@ -18,8 +18,39 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = join(ROOT, 'dist');
 const SSR = join(ROOT, 'dist-ssr');
 
-const { render } = (await import(pathToFileURL(join(SSR, 'entry-server.js')).href)) as typeof import('../src/entry-server.tsx');
+const { render, preloadAllRoutes } = (await import(pathToFileURL(join(SSR, 'entry-server.js')).href)) as typeof import('../src/entry-server.tsx');
+await preloadAllRoutes();
 const manifest = JSON.parse(readFileSync(join(DIST, 'api/v1/manifest.json'), 'utf8')) as import('../src/data/types.ts').Manifest;
+// Source module of each page, keyed by the route's first path segment (see ROUTES in src/App.tsx).
+const PAGE_SRC: Record<string, string> = {
+  '': 'src/pages/Dashboard.tsx', category: 'src/pages/CategoryPage.tsx', tool: 'src/components/tool/ToolPage.tsx',
+  guides: 'src/pages/Guides.tsx', guide: 'src/pages/Guide.tsx', glossary: 'src/pages/Glossary.tsx',
+  practice: 'src/pages/PracticePage.tsx', favorites: 'src/pages/Favorites.tsx', developers: 'src/pages/Developers.tsx',
+  agents: 'src/pages/Agents.tsx', about: 'src/pages/About.tsx', 'how-to-use': 'src/pages/HowToUse.tsx',
+  contribute: 'src/pages/Contribute.tsx', contact: 'src/pages/Contact.tsx', privacy: 'src/pages/PrivacyPolicy.tsx',
+  terms: 'src/pages/Terms.tsx', disclaimer: 'src/pages/Disclaimer.tsx', license: 'src/pages/License.tsx',
+};
+type ViteManifest = Record<string, { file: string; imports?: string[]; isEntry?: boolean }>;
+const viteManifest = JSON.parse(readFileSync(join(DIST, '.vite/manifest.json'), 'utf8')) as ViteManifest;
+const entryFiles = new Set<string>();
+const collect = (key: string, out: Set<string>) => {
+  const chunk = viteManifest[key];
+  if (!chunk || out.has(chunk.file)) return;
+  out.add(chunk.file);
+  chunk.imports?.forEach((k) => collect(k, out));
+};
+collect('index.html', entryFiles);
+function preloadLinks(url: string): string {
+  const src = PAGE_SRC[url.split('/')[1] ?? ''];
+  if (!src) return '';
+  if (!viteManifest[src]) {
+    problems.push(`${url}: ${src} not in the Vite manifest`);
+    return '';
+  }
+  const files = new Set<string>();
+  collect(src, files);
+  return [...files].filter((f) => !entryFiles.has(f)).map((f) => `<link rel="modulepreload" crossorigin href="/${f}">`).join('');
+}
 const template = readFileSync(join(DIST, 'index.html'), 'utf8');
 
 if (!/<!--seo-->[\s\S]*<!--\/seo-->/.test(template) || !template.includes('<!--app-->') || !template.includes('<!--state-->')) {
@@ -62,7 +93,7 @@ for (const route of routes) {
   // `$\`` in the content (common in shell commands) as replacement patterns.
   const stateTag = state ? `<script type="application/json" id="__TERMINAL_STATE__">${state.replace(/</g, '\\u003c')}</script>` : '';
   const page = template
-    .replace(/<!--seo-->[\s\S]*<!--\/seo-->/, () => head)
+    .replace(/<!--seo-->[\s\S]*<!--\/seo-->/, () => head + preloadLinks(route.url))
     .replace('<!--app-->', () => html)
     .replace('<!--state-->', () => stateTag);
 
@@ -100,3 +131,6 @@ if (problems.length) {
   for (const p of problems) console.error(`  error ${p}`);
   process.exit(1);
 }
+
+// The Vite manifest was only needed above; don't publish it.
+rmSync(join(DIST, '.vite'), { recursive: true, force: true });

@@ -16,6 +16,8 @@ export default defineConfig({
   build: {
     target: 'es2020',
     cssCodeSplit: true,
+    // Read by scripts/prerender.ts to modulepreload each page's chunk.
+    manifest: true,
     reportCompressedSize: false,
     // Never inline fonts as data: URIs: the CSP allows fonts from 'self' only.
     assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined),

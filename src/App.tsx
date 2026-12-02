@@ -1,57 +1,61 @@
-import { type ReactNode } from 'react';
-import { Routes, Route, useLocation } from 'react-router-dom';
+import { Suspense, type ReactNode } from 'react';
+import { Routes, Route, useLocation, matchRoutes } from 'react-router-dom';
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Layout } from '@/components/layout/Layout';
 import { ScrollToTop } from '@/components/ScrollToTop';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
-import { Dashboard } from '@/pages/Dashboard';
-import { CategoryPage } from '@/pages/CategoryPage';
-import { ToolPage } from '@/components/tool/ToolPage';
-import { FavoritesPage } from '@/pages/Favorites';
-import { AboutPage } from '@/pages/About';
-import { PrivacyPolicyPage } from '@/pages/PrivacyPolicy';
-import { TermsPage } from '@/pages/Terms';
-import { ContactPage } from '@/pages/Contact';
-import { HowToUsePage } from '@/pages/HowToUse';
-import { DisclaimerPage } from '@/pages/Disclaimer';
-import { ContributePage } from '@/pages/Contribute';
-import { LicensePage } from '@/pages/License';
-import { GuidesPage } from '@/pages/Guides';
-import { GuidePage } from '@/pages/Guide';
-import { GlossaryPage } from '@/pages/Glossary';
-import { DevelopersPage } from '@/pages/Developers';
-import { AgentsPage } from '@/pages/Agents';
-import PracticePage from '@/pages/PracticePage';
 import NotFound from '@/pages/NotFound';
+import { lazyRoute, type LazyRoute } from '@/lib/lazy-route';
+
+// Every page is its own chunk. Paths and loaders live in one table so the
+// browser can preload the current page before hydrating (see main.tsx).
+const ROUTES: { path: string; Page: LazyRoute }[] = [
+  { path: '/', Page: lazyRoute(() => import('@/pages/Dashboard').then((m) => m.Dashboard)) },
+  { path: '/category/:category', Page: lazyRoute(() => import('@/pages/CategoryPage').then((m) => m.CategoryPage)) },
+  { path: '/tool/:category/:tool', Page: lazyRoute(() => import('@/components/tool/ToolPage').then((m) => m.ToolPage)) },
+  { path: '/guides', Page: lazyRoute(() => import('@/pages/Guides').then((m) => m.GuidesPage)) },
+  { path: '/guide/:slug', Page: lazyRoute(() => import('@/pages/Guide').then((m) => m.GuidePage)) },
+  { path: '/glossary', Page: lazyRoute(() => import('@/pages/Glossary').then((m) => m.GlossaryPage)) },
+  { path: '/practice', Page: lazyRoute(() => import('@/pages/PracticePage').then((m) => m.default)) },
+  { path: '/favorites', Page: lazyRoute(() => import('@/pages/Favorites').then((m) => m.FavoritesPage)) },
+  { path: '/developers', Page: lazyRoute(() => import('@/pages/Developers').then((m) => m.DevelopersPage)) },
+  { path: '/agents', Page: lazyRoute(() => import('@/pages/Agents').then((m) => m.AgentsPage)) },
+  { path: '/about', Page: lazyRoute(() => import('@/pages/About').then((m) => m.AboutPage)) },
+  { path: '/how-to-use', Page: lazyRoute(() => import('@/pages/HowToUse').then((m) => m.HowToUsePage)) },
+  { path: '/contribute', Page: lazyRoute(() => import('@/pages/Contribute').then((m) => m.ContributePage)) },
+  { path: '/contact', Page: lazyRoute(() => import('@/pages/Contact').then((m) => m.ContactPage)) },
+  { path: '/privacy', Page: lazyRoute(() => import('@/pages/PrivacyPolicy').then((m) => m.PrivacyPolicyPage)) },
+  { path: '/terms', Page: lazyRoute(() => import('@/pages/Terms').then((m) => m.TermsPage)) },
+  { path: '/disclaimer', Page: lazyRoute(() => import('@/pages/Disclaimer').then((m) => m.DisclaimerPage)) },
+  { path: '/license', Page: lazyRoute(() => import('@/pages/License').then((m) => m.LicensePage)) },
+];
+
+/** Loads the chunk of the page at `pathname` (no-op for unknown paths). */
+export function preloadRoute(pathname: string): Promise<void> {
+  const match = matchRoutes(ROUTES, pathname);
+  return match ? match[0].route.Page.preload() : Promise.resolve();
+}
+
+/** Loads every page chunk; used by the prerenderer. */
+export function preloadAllRoutes(): Promise<void> {
+  return Promise.all(ROUTES.map((r) => r.Page.preload())).then(() => undefined);
+}
 
 export function AppRoutes() {
   const { pathname } = useLocation();
   return (
     <Layout>
       <ErrorBoundary resetKey={pathname}>
-        <Routes>
-          <Route path="/" element={<Dashboard />} />
-          <Route path="/category/:category" element={<CategoryPage />} />
-          <Route path="/tool/:category/:tool" element={<ToolPage />} />
-          <Route path="/guides" element={<GuidesPage />} />
-          <Route path="/guide/:slug" element={<GuidePage />} />
-          <Route path="/glossary" element={<GlossaryPage />} />
-          <Route path="/practice" element={<PracticePage />} />
-          <Route path="/favorites" element={<FavoritesPage />} />
-          <Route path="/developers" element={<DevelopersPage />} />
-          <Route path="/agents" element={<AgentsPage />} />
-          <Route path="/about" element={<AboutPage />} />
-          <Route path="/how-to-use" element={<HowToUsePage />} />
-          <Route path="/contribute" element={<ContributePage />} />
-          <Route path="/contact" element={<ContactPage />} />
-          <Route path="/privacy" element={<PrivacyPolicyPage />} />
-          <Route path="/terms" element={<TermsPage />} />
-          <Route path="/disclaimer" element={<DisclaimerPage />} />
-          <Route path="/license" element={<LicensePage />} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
+        <Suspense fallback={null}>
+          <Routes>
+            {ROUTES.map(({ path, Page }) => (
+              <Route key={path} path={path} element={<Page />} />
+            ))}
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </Suspense>
       </ErrorBoundary>
     </Layout>
   );
