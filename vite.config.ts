@@ -17,6 +17,8 @@ export default defineConfig({
     target: 'es2020',
     cssCodeSplit: true,
     reportCompressedSize: false,
+    // Never inline fonts as data: URIs: the CSP allows fonts from 'self' only.
+    assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined),
     rollupOptions: {
       output: {
         manualChunks: (id) => {

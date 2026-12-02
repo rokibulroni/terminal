@@ -58,13 +58,13 @@ for (const route of routes) {
   if (h1s !== 1) problems.push(`${route.url}: ${h1s} <h1> elements`);
   if (!head.includes('rel="canonical"')) problems.push(`${route.url}: no canonical`);
 
+  // Function replacers: a string replacement would treat `$&`, `$$`, `$'` and
+  // `$\`` in the content (common in shell commands) as replacement patterns.
+  const stateTag = state ? `<script type="application/json" id="__TERMINAL_STATE__">${state.replace(/</g, '\\u003c')}</script>` : '';
   const page = template
-    .replace(/<!--seo-->[\s\S]*<!--\/seo-->/, head)
-    .replace('<!--app-->', html)
-    .replace(
-      '<!--state-->',
-      state ? `<script type="application/json" id="__TERMINAL_STATE__">${state.replace(/</g, '\\u003c')}</script>` : '',
-    );
+    .replace(/<!--seo-->[\s\S]*<!--\/seo-->/, () => head)
+    .replace('<!--app-->', () => html)
+    .replace('<!--state-->', () => stateTag);
 
   const file = join(DIST, route.out);
   mkdirSync(dirname(file), { recursive: true });
@@ -89,7 +89,7 @@ const htmlRules = htmlPatterns.map((p) => `${p}\n  Cache-Control: ${HTML_CACHE}\
 let headers = readFileSync(headersPath, 'utf8').replace('__THEME_SCRIPT_HASH__', hash);
 if (!headers.includes('# __HTML_CACHE_RULES__')) problems.push('_headers is missing the # __HTML_CACHE_RULES__ marker');
 headers = headers.replace('# __HTML_CACHE_RULES__', htmlRules.trimEnd());
-const ruleCount = (headers.match(/^\/\S*$/gm) ?? []).length;
+const ruleCount = (headers.match(/^(\/|https:\/\/)\S*$/gm) ?? []).length;
 if (ruleCount > 100) problems.push(`_headers has ${ruleCount} rules; Cloudflare Pages allows 100`);
 writeFileSync(headersPath, headers);
 

@@ -83,8 +83,6 @@ lerna-debug.log*
 .env.production.local
 *.env
 
-# As requested originally
-package-lock.json
 
 # =========================
 # IDEs and Editors
