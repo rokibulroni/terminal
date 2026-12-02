@@ -174,6 +174,25 @@ const TOOLS = [
   },
 ].map((t) => ({ ...t, annotations: { readOnlyHint: true, openWorldHint: false } }));
 
+// Lower-cased search text, built once per isolate rather than on every call
+// (keeps each search well inside the Free plan's 10 ms CPU budget).
+let prepared: Promise<{
+  idx: SearchIndex;
+  toolText: { slug: string; cat: string; name: string; meta: string }[];
+  cmdText: { ti: number; c: string; e: string; s: string }[];
+}> | null = null;
+function searchData(env: Env, origin: string) {
+  if (!prepared) {
+    prepared = asset<SearchIndex>(env, origin, '/api/v1/search-index.json').then((idx) => ({
+      idx,
+      toolText: idx.tools.map(([slug, cat, nm, , kw]) => ({ slug, cat, name: norm(nm), meta: norm(`${slug} ${nm} ${kw}`) })),
+      cmdText: idx.commands.map(([ti, , cmd, expl, section]) => ({ ti, c: norm(cmd), e: norm(expl), s: norm(section) })),
+    }));
+    prepared.catch(() => (prepared = null));
+  }
+  return prepared;
+}
+
 async function findTool(env: Env, origin: string, q: string) {
   const m = await asset<Manifest>(env, origin, '/api/v1/manifest.json');
   const key = norm(q);
@@ -188,19 +207,15 @@ async function callTool(name: string, args: Record<string, unknown>, env: Env, o
       const category = str(args, 'category', false);
       const toolQ = str(args, 'tool', false);
       const limit = num(args, 'limit', 10);
-      const idx = await asset<SearchIndex>(env, origin, '/api/v1/search-index.json');
       const terms = norm(query).split(/\s+/).filter(Boolean);
       if (!terms.length) throw new BadInput('Query is empty.');
+      const { idx, toolText, cmdText } = await searchData(env, origin);
       const toolKey = toolQ ? norm(toolQ) : undefined;
-      const toolText = idx.tools.map(([slug, cat, nm, desc, kw]) => ({ slug, cat, name: norm(nm), meta: norm(`${slug} ${nm} ${kw}`), desc: norm(desc) }));
       const hits: { score: number; i: number }[] = [];
-      idx.commands.forEach(([ti, , cmd, expl, section], i) => {
+      cmdText.forEach(({ ti, c, e, s }, i) => {
         const t = toolText[ti];
         if (category && t.cat !== category) return;
         if (toolKey && norm(t.slug) !== toolKey && t.name !== toolKey) return;
-        const c = norm(cmd);
-        const e = norm(expl);
-        const s = norm(section);
         let score = 0;
         for (const term of terms) {
           let ts = 0;

@@ -76,7 +76,22 @@ const inline = [...template.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) =
 if (inline.length !== 1) problems.push(`expected 1 inline script in index.html, found ${inline.length}`);
 const hash = `sha256-${createHash('sha256').update(inline[0] ?? '').digest('base64')}`;
 const headersPath = join(DIST, '_headers');
-writeFileSync(headersPath, readFileSync(headersPath, 'utf8').replace('__THEME_SCRIPT_HASH__', hash));
+// HTML cache rules: one per static route plus a wildcard per dynamic prefix.
+const HTML_CACHE = 'public, max-age=60, must-revalidate';
+const htmlPatterns = [
+  ...new Set(
+    routes
+      .filter((r) => r.url !== '/404')
+      .map((r) => (r.url.split('/').length > 2 ? `/${r.url.split('/')[1]}/*` : r.url)),
+  ),
+];
+const htmlRules = htmlPatterns.map((p) => `${p}\n  Cache-Control: ${HTML_CACHE}\n`).join('\n');
+let headers = readFileSync(headersPath, 'utf8').replace('__THEME_SCRIPT_HASH__', hash);
+if (!headers.includes('# __HTML_CACHE_RULES__')) problems.push('_headers is missing the # __HTML_CACHE_RULES__ marker');
+headers = headers.replace('# __HTML_CACHE_RULES__', htmlRules.trimEnd());
+const ruleCount = (headers.match(/^\/\S*$/gm) ?? []).length;
+if (ruleCount > 100) problems.push(`_headers has ${ruleCount} rules; Cloudflare Pages allows 100`);
+writeFileSync(headersPath, headers);
 
 if (existsSync(SSR)) rmSync(SSR, { recursive: true });
 

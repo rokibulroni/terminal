@@ -7,6 +7,9 @@
   "display": "standalone",
   "background_color": "#18120e",
   "theme_color": "#18120e",
-  "icons": [{ "src": "/fav.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }],
+  "icons": [
+    { "src": "/fav.webp", "sizes": "512x512", "type": "image/webp", "purpose": "any" },
+    { "src": "/fav.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ],
   "categories": ["education", "developer", "utilities"]
 }
